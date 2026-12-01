@@ -22,7 +22,24 @@
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9783625787750233" crossorigin="anonymous"></script>
     
     <!-- Config - API Key dari environment -->
-    <style>
+    <!-- ✅ CONFIG FIREBASE -->
+<script>
+window.__CONFIG = {
+    firebase: {
+        apiKey: "AIzaSyCQZ-ce5I9-5UvD19cPK6qKj8kIXaMhOek",
+        authDomain: "watertik-466a0.firebaseapp.com",
+        databaseURL: "https://watertik-466a0-default-rtdb.firebaseio.com",
+        projectId: "watertik-466a0",
+        storageBucket: "watertik-466a0.firebasestorage.app",
+        messagingSenderId: "477111819819",
+        appId: "1:477111819819:web:d6365b4d8873a17b72146e",
+        measurementId: "G-EPD2JLVRPY"
+    },
+    apiBase: "https://api.watertik.com"
+};
+</script>
+
+<style>
         /* ========================================
            GLOBAL STYLES & RESET
         ======================================== */
@@ -2579,7 +2596,7 @@
         // ========================================
         // KONFIGURASI API
         // ========================================
-        const API_BASE = "https://api.watertik.com";
+        const API_BASE = CONFIG.apiBase || "https://api.watertik.com";
         // ========================================
         // SISTEM PROMPT AI
         // ========================================
@@ -3281,138 +3298,68 @@
         // API TIKTOK
         // ========================================
         const VIDEO_APIS = [{
-            handler: async (url) => {
-                try {
-                    const res = await fetch(`${API_BASE}/api/tiktok?url=${encodeURIComponent(url)}`);
-                    const result = await res.json();
-                    if (result.status !== 'success' || !result.data?.data) return null;
-                    const data = result.data.data;
-                    const upload = data.create_time ? new Date(data.create_time * 1000).toLocaleDateString('id-ID') : '-';
-                    return {
-                        success: true,
-                        hdUrl: data.hdplay || data.play,
-                        sdUrl: data.play,
-                        title: data.title || 'TikTok Video',
-                        author: data.author?.nickname || '@user',
-                        duration: formatDuration(data.duration || 0),
-                        thumbnail: data.cover,
-                        size: data.size ? (data.size / 1024 / 1024).toFixed(1) + ' MB' : '~15 MB',
-                        images: data.images || [],
-                        uploadDate: upload,
-                        profile: data.user || null
-                    };
-                } catch (e) {
-                    console.error('TikTok API Error:', e);
-                    return null;
-                }
+    handler: async (url) => {
+        try {
+            const res = await fetch(`${API_BASE}/api/tiktok?url=${encodeURIComponent(url)}`);
+            if (!res.ok) {
+                console.warn('TikTok API HTTP error:', res.status);
+                return null;
             }
-        }];
-        
-        function formatCount(value) {
-            if (value === null || value === undefined || value === '') return '-';
-            const n = Number(value);
-            if (!Number.isFinite(n)) return String(value);
-            if (n >= 1000000000) return (n / 1000000000).toFixed(1).replace(/\.0$/, '') + 'B';
-            if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-            if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-            return n.toLocaleString('id-ID');
-        }
-
-        async function downloadTikTok() {
-            const urlInput = document.getElementById('tiktokUrl');
-            if (!urlInput) {
-                showToast('❌ Input tidak ditemukan');
-                return;
+            const result = await res.json();
+            
+            // ✅ FLEKSIBEL: dukung double-nesting ATAU flat
+            const data = result?.data?.data || result?.data;
+            const statusOk = result.status === 'success' || result.status === 'ok' || result.code === 0;
+            
+            if (!data || !statusOk) {
+                console.warn('TikTok API: response tidak valid', result);
+                return null;
             }
             
-            let url = urlInput.value.trim();
-            if (!url) {
-                showToast('Masukkan link TikTok!');
-                return;
-            }
+            const upload = data.create_time 
+                ? new Date(data.create_time * 1000).toLocaleDateString('id-ID') 
+                : '-';
             
-            const loading = document.getElementById('videoLoading');
-            if (loading) loading.style.display = 'block';
+            const author = data.author || data.user || {};
+            const stats = author.stats || data.stats || {};
             
-            let videoData = null;
-            for (let api of VIDEO_APIS) {
-                try {
-                    let d = await api.handler(url);
-                    if (d && d.success) {
-                        videoData = d;
-                        break;
+            return {
+                success: true,
+                hdUrl: data.hdplay || data.play || data.video_hd || data.video || data.hd,
+                sdUrl: data.play || data.video_sd || data.video || data.sd || data.hdplay,
+                title: data.title || data.desc || 'TikTok Video',
+                author: author.nickname || author.unique_id || data.author_name || '@user',
+                duration: formatDuration(data.duration || 0),
+                thumbnail: data.cover || data.origin_cover || data.thumbnail || data.cover_url,
+                size: data.size 
+                    ? (data.size / 1024 / 1024).toFixed(1) + ' MB' 
+                    : (data.hd_size ? (data.hd_size / 1024 / 1024).toFixed(1) + ' MB' : '~15 MB'),
+                images: data.images || [],
+                uploadDate: upload,
+                profile: {
+                    nickname: author.nickname || data.author_name || '-',
+                    username: author.unique_id || author.username || '',
+                    avatar: author.avatar || author.avatar_thumb || data.avatar || '',
+                    bio: author.signature || author.bio || '',
+                    verified: author.verified || false,
+                    region: author.region || '',
+                    language: author.language || '',
+                    stats: {
+                        following: stats.following || author.following || 0,
+                        followers: stats.followers || author.followers || 0,
+                        likes: stats.likes || stats.heart || author.likes || 0,
+                        videos: stats.videos || stats.video_count || author.videos || 0,
+                        friends: stats.friends || author.friends || 0
                     }
-                } catch (e) {}
-            }
-            
-            if (videoData) {
-                currentVideoData = videoData;
-                const thumb = document.getElementById('videoThumb');
-                const title = document.getElementById('videoTitle');
-                const author = document.getElementById('videoAuthor');
-                const duration = document.getElementById('videoDuration');
-                const size = document.getElementById('videoSize');
-                const link = document.getElementById('downloadLink');
-                const result = document.getElementById('videoResult');
-                
-                if (thumb) thumb.src = videoData.thumbnail;
-                if (title) title.innerText = videoData.title;
-                if (author) author.innerText = '@' + videoData.author;
-                if (duration) duration.innerText = videoData.duration;
-                if (size) size.innerText = videoData.size;
-                if (link) link.href = videoData.hdUrl;
-
-                const profileBox = document.getElementById('tiktokProfile');
-                const profile = videoData.profile;
-                if (profile && profileBox) {
-                    profileBox.style.display = 'block';
-                    const avatar = document.getElementById('profileAvatar');
-                    const nickname = document.getElementById('profileNickname');
-                    const username = document.getElementById('profileUsername');
-                    const bio = document.getElementById('profileBio');
-                    const verified = document.getElementById('profileVerified');
-                    const stats = profile.stats || {};
-                    if (avatar) { avatar.src = profile.avatar || videoData.thumbnail || ''; avatar.style.display = (profile.avatar || videoData.thumbnail) ? 'block' : 'none'; }
-                    if (nickname) nickname.innerText = profile.nickname || videoData.author || '-';
-                    if (username) username.innerText = profile.username ? '@' + String(profile.username).replace(/^@/, '') : '';
-                    if (bio) bio.innerText = profile.bio || '';
-                    if (verified) verified.style.display = profile.verified ? 'inline' : 'none';
-                    document.getElementById('profileFollowing').innerText = formatCount(stats.following);
-                    document.getElementById('profileFollowers').innerText = formatCount(stats.followers);
-                    document.getElementById('profileLikes').innerText = formatCount(stats.likes);
-                    document.getElementById('profileVideos').innerText = formatCount(stats.videos);
-                    document.getElementById('profileFriends').innerText = formatCount(stats.friends);
-                    document.getElementById('profileMeta').innerText = [profile.region ? 'Region: ' + profile.region : '', profile.language ? 'Language: ' + profile.language : ''].filter(Boolean).join(' • ');
-                } else if (profileBox) {
-                    profileBox.style.display = 'none';
-                }
-                if (result) result.classList.add('active');
-                
-                await updateDownloadStats();
-                await updateMissionStats('video');
-                showToast('✅ Video siap!');
-            } else {
-                showToast('❌ Gagal ambil video. Coba link lain.');
-            }
-            
-            if (loading) loading.style.display = 'none';
+                },
+                raw: data
+            };
+        } catch (e) {
+            console.error('TikTok API Error:', e);
+            return null;
         }
-        
-        function selectQuality(q) {
-            currentQuality = q;
-            const link = document.getElementById('downloadLink');
-            const quality = document.getElementById('videoQuality');
-            if (link) link.href = q === 'hd' ? currentVideoData?.hdUrl : currentVideoData?.sdUrl;
-            if (quality) quality.innerText = q === 'hd' ? 'HD' : 'SD';
-        }
-        
-        function clearTikTok() {
-            const input = document.getElementById('tiktokUrl');
-            const result = document.getElementById('videoResult');
-            if (input) input.value = '';
-            if (result) result.classList.remove('active');
-            currentVideoData = null;
-        }
+    }
+}];
         
         // ========================================
         // GENERATOR FOTO
